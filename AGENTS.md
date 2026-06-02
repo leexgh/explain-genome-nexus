@@ -1,6 +1,6 @@
 # Explain Genome Nexus
 
-Use the canonical skill in `/skills/explain-genome-nexus.md`.
+Use the canonical skill in `/.claude/skills/explain-genome-nexus/SKILL.md`.
 
 When asked about Genome Nexus:
 
