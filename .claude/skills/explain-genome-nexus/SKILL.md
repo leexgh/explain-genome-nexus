@@ -1,13 +1,11 @@
 ---
 name: explain-genome-nexus
-description: Analyze Genome Nexus variant annotation and explain canonical transcript selection or hgvsp_short derivation. Use this skill whenever someone asks why a variant picks a specific transcript, why a variant has a specific protein change, why it has a specific hgvsp or hgvsp_short value (e.g. "why does this variant have p.V600E", "why is hgvsp_short p.C536fs", "why does this have this protein change"), or asks to analyze a genomic variant in hgvsg format (e.g., 20:g.57428930G>T) or MAF-style (e.g., 20,57428930,57428930,G,T or 20:57428930:57428930:G:T). This skill walks through the full IsoformAnnotationEnricher pipeline step by step, checking VEP output, isoform overrides, and OncoKB gene membership to explain exactly why each transcript was or wasn't chosen. When the question is specifically about hgvsp_short, also run the hgvsp_short debug section.
+description: Analyze Genome Nexus variant annotation and explain canonical transcript selection or hgvsp_short derivation. Use this skill whenever someone asks why a variant picks a specific transcript, why a variant has a specific protein change, why it has a specific hgvsp or hgvsp_short value (e.g. "why does this variant have p.V600E", "why is hgvsp_short p.C536fs", "why does this have this protein change"), or asks to analyze a genomic variant in hgvsg format (e.g., 20:g.57428930G>T) or MAF-style (e.g., 20,57428930,57428930,G,T or 20:57428930:57428930:G:T). Also trigger when the user says "analyze variant" or "analysis variant" followed by a variant — in that case run BOTH the transcript selection analysis AND the hgvsp_short debug section by default. This skill walks through the full IsoformAnnotationEnricher pipeline step by step, checking VEP output, isoform overrides, and OncoKB gene membership to explain exactly why each transcript was or wasn't chosen.
 ---
 
 # Genome Nexus Annotation Analysis
 
-This skill analyzes why Genome Nexus selects a specific canonical transcript for a variant, and why that choice leads to a particular protein change. It mirrors the live IsoformAnnotationEnricher + CanonicalTranscriptResolver logic using public APIs or local MongoDB.
-
-**Accuracy rule**: Only state what you directly observe from API or database responses. If a field is missing, a gene is not found, or data is ambiguous, say so explicitly — do not infer or make up values.
+**Accuracy rule**: Only state what you directly observe from API or database responses. If a field is missing, a gene is not found, or data is ambiguous, say so explicitly.
 
 ---
 
@@ -72,9 +70,7 @@ From the response, extract:
   - `consequence_terms[]`
   - `hgvsp` / `amino_acids` / `protein_start` / `protein_end`
 
-This is the **final** result after enrichment. The transcript with `canonical=1` is what Genome Nexus selected.
-
-Note the selected transcript, its gene, consequence, and protein change (if any). This is the answer to "why does this variant have protein change X" — because the selected canonical transcript produces that change.
+The transcript with `canonical=1` is what Genome Nexus selected.
 
 ---
 
@@ -113,9 +109,7 @@ doc.transcript_consequences.forEach(function(t) {
 "
 ```
 
-The `canonical` field here reflects VEP's own Ensembl-based canonical — `1` means Ensembl picked it, absent means it did not. This is the **true starting point** before the enricher runs.
-
-Compare raw vs enriched canonical flags to see what the enricher changed.
+The `canonical` field here reflects VEP's own Ensembl-based canonical — `1` means Ensembl picked it, absent means it did not.
 
 ---
 
@@ -175,9 +169,7 @@ For each gene involved in the variant, report whether it is in the OncoKB curate
 
 ## Step 5 — Walk the Enricher Logic
 
-Now trace through the IsoformAnnotationEnricher pipeline using the data you collected (Genome Nexus transcript list with biotypes merged from Step 1b).
-
-All canonical flags are **reset to null** before Phase A begins.
+Trace through the enricher pipeline using the collected data. All canonical flags are **reset to null** before starting.
 
 ### Phase A — Gene-Level Reduction
 
@@ -259,44 +251,29 @@ If still multiple, return `candidates.get(0)` — the first in VEP list order (d
 
 ---
 
-## Step 6 — Output: Summary and Explanation
+## Step 6 — Output: Transcript Analysis
 
-Produce **only** the following two sections. Do not output the raw transcript tables, raw vs enriched comparison, or per-step intermediate tables from Steps 1–5 — those are internal working data only.
+Output a single `## Transcript Analysis` section. Do not output raw transcript tables or per-step intermediate data from Steps 1–5.
 
-### Section A — Pipeline Summary Table
-
-One row per filter step that ran. Use descriptive filter names — do not use internal step codes like A1, B3, etc.
+One row per filter step that ran. Skip bypassed steps (note the reason in the row that caused the skip). Always include the winning biotype priority number, the mskcc override transcript ID and whether it was found in VEP output, and the `most_severe_consequence` with its priority number in the Resolver row.
 
 | Filter | In | Out | What was eliminated and why |
 |---|---|---|---|
 | Filter genes by biotype | N transcripts across G genes | N transcripts, G genes | e.g. "GNAS-AS1 dropped: best biotype=antisense (priority 5) vs winning priority=1 (protein_coding from GNAS)" |
 | Filter genes by OncoKB | *(only if biotype filter left multiple genes)* | — | e.g. "GeneX dropped: not in OncoKB; GeneY kept" |
-| Filter transcripts by biotype | N transcripts | N transcripts | e.g. "9 processed_transcript transcripts dropped (priority 6); 12 protein_coding kept (priority 1)" |
+| Filter transcripts by biotype | N transcripts | N transcripts | e.g. "ENST00000467626 dropped: processed_transcript (priority 6); 3 protein_coding kept (priority 1)" |
 | mskcc override | N transcripts | N transcripts | e.g. "Override=ENST00000288602 (mskcc isoform override) found → 1 other dropped" OR "Override=ENST00000371085 not in VEP output → pass-through, all N kept" |
 | Resolver | N transcripts | **1 transcript** | e.g. "most_severe_consequence=missense_variant (priority 9); ENST00000371075 dropped (intron_variant only); ENST00000371100 matched → selected" |
 
-Fill in the actual numbers and transcript IDs from the analysis. Skip rows for steps that were bypassed (e.g. OncoKB filter is skipped when gene biotype filter leaves only one gene — note that in the biotype filter row).
-
-Always include in the table:
-- The winning biotype name and its priority number for both biotype filter rows
-- The mskcc override transcript ID, the explanation from the source file (e.g. "mskcc isoform override", "ensembl longest"), and whether it was found in VEP output
-- The `most_severe_consequence` value and its consequence priority number for the Resolver row
-
-### Section B — Plain-Language Explanation
-
-3–6 sentences covering:
-- Which transcript was selected, from which gene, and what protein change (or lack thereof) it produces
-- Which step was the decisive filter and why
-- Any notable edge case (absent override transcript, multi-gene phase-A tie, NMD suppression, actual vs predicted discrepancy if the API result differs from enricher logic)
-- OncoKB status of the gene(s) involved
+Follow the table with 3–6 sentences covering: which transcript was selected and from which gene; which step was decisive and why; any notable edge case; OncoKB status of the gene(s).
 
 ---
 
-## hgvsp_short Debug Section
+## HGVSp Analysis
 
-Run this section when the user's question is specifically about **why a variant has a particular `hgvsp_short`** (e.g. "why does this have p.V600E", "why is hgvsp_short p.C536fs", "why does it have this protein change").
+Run when the user asks about hgvsp_short (e.g. "why does this have p.V600E"), or whenever the user says "analyze variant" / "analysis variant" (run automatically alongside Transcript Analysis).
 
-This section uses data already fetched in Step 1. Look at the **canonical transcript consequence** fields:
+Look at the canonical transcript consequence fields from Step 1:
 
 | Field | Example |
 |---|---|
