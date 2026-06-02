@@ -1,6 +1,14 @@
 # explain-genome-nexus
 
-A Claude Code skill that explains why [Genome Nexus](https://www.genomenexus.org/) annotates a genomic variant the way it does — which canonical transcript was selected and why, and how `hgvsp_short` was derived.
+A reusable skill that explains why [Genome Nexus](https://www.genomenexus.org/) annotates a genomic variant the way it does — which canonical transcript was selected and why, and how `hgvsp_short` was derived.
+
+## Canonical skill file
+
+The full skill definition lives in:
+
+- `/.claude/skills/explain-genome-nexus/SKILL.md`
+
+Cross-agent entrypoints in this repository point back to that canonical skill so the repository can be reused from Codex, Claude Code, and GitHub Copilot.
 
 ## Trigger phrases
 
@@ -8,7 +16,7 @@ The skill activates when you:
 
 - Ask why a variant picks a specific transcript: *"why does this variant use ENST00000288602"*
 - Ask about a protein change: *"why does this variant have p.V600E"*, *"why is hgvsp_short p.C536fs"*
-- Say **"analyze variant \<variant\>"** or **"analysis variant \<variant\>"** — runs both Transcript Analysis and HGVSp Analysis automatically
+- Say **"analyze variant <variant>"** or **"analysis variant <variant>"** — runs both Transcript Analysis and HGVSp Analysis automatically
 
 ## Supported input formats
 
@@ -26,7 +34,13 @@ If you have a local Genome Nexus instance running, add any of these phrases to y
 - `in my local` / `in local genome-nexus` / `in local gn`
 - `in localhost` / `use localhost:38080`
 
-All API calls will route to `http://localhost:38080` and MongoDB queries will be used
+All API calls will route to `http://localhost:38080` and MongoDB queries will be used.
+
+## Cross-agent files
+
+- `/AGENTS.md` - Codex and Copilot agent instructions
+- `/CLAUDE.md` - Claude Code repo instructions
+- `/.github/copilot-instructions.md` - Copilot repository instructions
 
 ## Installation
 
